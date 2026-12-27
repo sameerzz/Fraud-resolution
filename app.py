@@ -17,6 +17,7 @@ from sessions import get_customer_id
 
 ## Step 1: Map session_id to customer_id
 session_id = "S001"
+
 customer_id = get_customer_id(session_id)
 
 
