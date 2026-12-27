@@ -1,15 +1,15 @@
 from pathlib import Path
 from contextlib import closing
-import sqlite3
 from database import Database
 from tools import build_tools
 from langchain_openai import ChatOpenAI
 import os
 from prompt import build_prompt
+from chain import build_chain
 from zoneinfo import ZoneInfo
 from datetime import datetime
-from langchain_core.messages import HumanMessage, ToolMessage
-from langchain_core.runnables import RunnableLambda
+from langchain_core.messages import HumanMessage
+from tool_loop import build_tool_loop_chain
 from sessions import get_customer_id
 
 
@@ -47,34 +47,10 @@ with closing(Database(db_path)) as db:
         today=lambda: datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
     )
 
-    chain = prompt | llm.bind_tools(tools)
+    chain = build_chain(prompt, llm, tools)
 
 
-    def tool_loop(inputs):
-        internal_history = []
-        for _ in range(10):
-            response = chain.invoke({
-                "user_message": inputs["user_message"],
-                "chat_history": inputs["chat_history"],
-                "internal_chat_history": internal_history,
-            })
-            internal_history.append(response)
-            if not response.tool_calls:
-                return {"response": response, "internal_history": internal_history}
-
-            for call in response.tool_calls:
-                print("Calling", call["name"])
-                try:
-                    tool_message = tool_repo[call["name"]].invoke(call)
-                except (ValueError, KeyError, sqlite3.Error, OSError):
-                    tool_message = ToolMessage(
-                        content="Tool failed. Check arguments or report incomplete verification.",
-                        tool_call_id=call["id"],
-                    )
-                internal_history.append(tool_message)
-        raise RuntimeError("Investigation reached the tool loop limit. Check ticket status before retrying.")
-
-    tool_loop_chain = RunnableLambda(tool_loop)
+    tool_loop_chain = build_tool_loop_chain(chain, tool_repo)
 
 
     chat_history = []
