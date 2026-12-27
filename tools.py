@@ -1,17 +1,16 @@
 """Nexus Bank classroom tools. Build once per trusted chat session.
 
-    import sqlite3
+    from database import Database
     from tools import build_tools
 
-    db = sqlite3.connect("Nexus_Bank.db")
-    tools = build_tools(db, "S001")
+    db = Database("Nexus_Bank.db")
+    tools = build_tools(db, "C0001")
     tool_repo = {t.name: t for t in tools}
     llm_with_tools = llm.bind_tools(tools)
 
 Use the synchronous chat loop on the connection's thread. Close db after chat.
 """
 import json
-import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -19,6 +18,8 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from langchain_core.tools import tool
+
+from database import Database
 
 KB = Path(__file__).parent / "knowledge_base"
 
@@ -53,13 +54,8 @@ def dates(start, end):
     return start, end
 
 
-def build_tools(db, customer_id):
-    """Resolve the session once and bind its customer to the tools."""
-
-    def query(sql, *params):
-        cursor = db.cursor()
-        cursor.row_factory = sqlite3.Row
-        return [dict(row) for row in cursor.execute(sql, params)]
+def build_tools(db: Database, customer_id):
+    """Bind the signed-in customer to the tools."""
 
     @tool
     def list_policies() -> list:
@@ -79,37 +75,26 @@ def build_tools(db, customer_id):
     @tool
     def get_kyc_status() -> list:
         """Check KYC status and renewal dates for the signed-in customer."""
-        return query("""SELECT kyc_status, last_verified_on, renewal_due_on, renewal_required
-                        FROM kyc_records WHERE customer_id = ?""", customer_id)
+        return db.get_kyc_status(customer_id)
 
     @tool
     def search_communications(start_date: str, end_date: str, keyword: str = "") -> list:
         """Find up to 10 latest bank messages in an inclusive YYYY-MM-DD range.
         Optionally match a word in the message, purpose or sender.
         """
-        return query("""SELECT channel, sender, purpose, business_reference, message_text,
-                               sent_at, domain, delivery_status
-                        FROM communication_logs WHERE customer_id = ?
-                        AND date(sent_at) BETWEEN ? AND ?
-                        AND instr(lower(message_text || ' ' || purpose || ' ' ||
-                            coalesce(sender,'')), lower(?)) > 0
-                        ORDER BY sent_at DESC LIMIT 10""",
-                     customer_id, *dates(start_date, end_date), keyword)
+        return db.search_communications(customer_id, *dates(start_date, end_date), keyword)
 
     @tool
     def verify_domain(domain: str) -> dict:
         """Check an exact hostname or URL against the bank registry without visiting it."""
         host = hostname(domain)
-        rows = query("SELECT status FROM approved_domains WHERE domain = ?", host)
-        return {"domain": host, "status": rows[0]["status"] if rows else "UNLISTED"}
+        row = db.get_domain_status(host)
+        return {"domain": host, "status": row["status"] if row else "UNLISTED"}
 
     @tool
     def search_fraud_reports(sender: str = "", domain: str = "") -> list:
         """Find the 10 latest fraud reports matching either supplied sender or domain."""
-        return query("""SELECT sender, domain, report_type, reported_at, status
-                        FROM fraud_reports WHERE sender = nullif(?, '') COLLATE NOCASE
-                        OR domain = nullif(?, '') COLLATE NOCASE
-                        ORDER BY reported_at DESC LIMIT 10""", sender, hostname(domain))
+        return db.search_fraud_reports(sender, hostname(domain))
 
     @tool
     def get_transactions(start_date: str, end_date: str, amount: int | None = None,
@@ -118,43 +103,27 @@ def build_tools(db, customer_id):
         """Find up to 10 latest transactions in an inclusive YYYY-MM-DD range.
         Filter by rupee amount, direction or mode such as UPI.
         """
-        return query("""SELECT transaction_id, amount, direction, mode, t.status,
-                               counterparty, transaction_at
-                        FROM transactions t JOIN bank_accounts a USING(account_id)
-                        WHERE a.customer_id = ? AND date(transaction_at) BETWEEN ? AND ?
-                        AND (? IS NULL OR amount = ?) AND (? IS NULL OR direction = ?)
-                        AND (? IS NULL OR mode = ? COLLATE NOCASE)
-                        ORDER BY transaction_at DESC LIMIT 10""",
-                     customer_id, *dates(start_date, end_date), amount, amount,
-                     direction, direction, mode, mode)
+        return db.get_transactions(customer_id, *dates(start_date, end_date), amount, direction, mode)
 
     @tool
     def get_emi_status() -> list:
         """Check loan instalments, due dates and overdue amounts."""
-        return query("""SELECT loan_id, loan_type, status, emi_amount, next_due_date,
-                               overdue_amount, outstanding_balance
-                        FROM loan_accounts WHERE customer_id = ?""", customer_id)
+        return db.get_emi_status(customer_id)
 
     @tool
     def get_card_status() -> list:
         """Check whether the customer's masked cards are active or blocked."""
-        return query("""SELECT card_number_masked, card_type, c.status FROM cards c
-                        JOIN bank_accounts USING(account_id) WHERE customer_id = ?""",
-                     customer_id)
+        return db.get_card_status(customer_id)
 
     @tool
     def get_reward_points() -> list:
         """Check reward points, expiry date and status."""
-        return query("SELECT points, expiry_date, status FROM reward_accounts WHERE customer_id = ?",
-                     customer_id)
+        return db.get_reward_points(customer_id)
 
     @tool
     def get_fraud_ticket_status(ticket_id: str | None = None) -> list:
         """Look up a complaint by ID or list the customer's 10 latest complaints."""
-        return query("""SELECT ticket_id, issue_type, status, priority, created_on, updated_on
-                        FROM fraud_tickets WHERE customer_id = ?
-                        AND (? IS NULL OR ticket_id = ?) ORDER BY updated_on DESC LIMIT 10""",
-                     customer_id, ticket_id, ticket_id)
+        return db.get_fraud_ticket_status(customer_id, ticket_id)
 
     @tool
     def raise_fraud_ticket(issue_type: str, reference: str,
@@ -172,19 +141,7 @@ def build_tools(db, customer_id):
             return {"result": "Cancelled"}
         today = date.today().isoformat()
         ticket_id = "FT" + uuid4().hex[:12]
-        with db:
-            db.execute("BEGIN IMMEDIATE")
-            existing = query("""SELECT ticket_id, status FROM fraud_tickets
-                                WHERE customer_id = ? AND issue_type = ?
-                                AND notes = ? COLLATE NOCASE LIMIT 1""", customer_id, issue, ref)
-            if existing:
-                return {"created": False, **existing[0]}
-            db.execute("""INSERT INTO fraud_tickets
-                          (ticket_id, customer_id, issue_type, status, priority,
-                           created_on, updated_on, notes)
-                          VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?)""",
-                       (ticket_id, customer_id, issue, priority, today, today, ref))
-        return {"created": True, "ticket_id": ticket_id, "status": "OPEN"}
+        return db.create_fraud_ticket(ticket_id, customer_id, issue, priority, today, ref)
 
     return [list_policies, read_policy, get_kyc_status, search_communications,
             verify_domain, search_fraud_reports, get_transactions, get_emi_status,
