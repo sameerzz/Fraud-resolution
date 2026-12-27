@@ -1,0 +1,18 @@
+CREATE TABLE customers(customer_id TEXT PRIMARY KEY, name TEXT NOT NULL, registered_mobile_masked TEXT, email TEXT, city TEXT, customer_since TEXT, segment TEXT);
+CREATE TABLE bank_accounts(account_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(customer_id), account_number_masked TEXT, account_type TEXT, status TEXT, restriction_reason TEXT, opening_balance INTEGER NOT NULL, current_balance INTEGER NOT NULL);
+CREATE TABLE transactions(transaction_id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES bank_accounts(account_id), amount INTEGER NOT NULL CHECK(amount>0), direction TEXT NOT NULL CHECK(direction IN ('DEBIT','CREDIT')), mode TEXT, status TEXT NOT NULL CHECK(status IN ('POSTED','PENDING','FAILED','REVERSED')), counterparty TEXT, transaction_at TEXT);
+CREATE TABLE kyc_records(customer_id TEXT PRIMARY KEY REFERENCES customers(customer_id), kyc_status TEXT, last_verified_on TEXT, renewal_due_on TEXT, renewal_required INTEGER CHECK(renewal_required IN (0,1)));
+CREATE TABLE loan_accounts(loan_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(customer_id), loan_type TEXT, status TEXT, principal INTEGER, outstanding_balance INTEGER, emi_amount INTEGER, next_due_date TEXT, overdue_amount INTEGER);
+CREATE TABLE enquiries(enquiry_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(customer_id), enquiry_type TEXT, channel TEXT, status TEXT, created_at TEXT, notes TEXT);
+CREATE TABLE service_requests(request_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(customer_id), request_type TEXT, status TEXT, created_at TEXT);
+CREATE TABLE fraud_tickets(ticket_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(customer_id), issue_type TEXT, status TEXT, priority TEXT, created_on TEXT, updated_on TEXT, notes TEXT);
+CREATE TABLE otp_events(event_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(customer_id), purpose TEXT, created_at TEXT, status TEXT);
+CREATE TABLE reward_accounts(reward_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(customer_id), points INTEGER, status TEXT, expiry_date TEXT);
+CREATE TABLE approved_domains(domain TEXT PRIMARY KEY, status TEXT, approved_on TEXT);
+CREATE TABLE approved_senders(sender TEXT PRIMARY KEY, channel TEXT, status TEXT);
+CREATE TABLE fraud_reports(report_id TEXT PRIMARY KEY, sender TEXT, domain TEXT, report_type TEXT, reported_at TEXT, status TEXT);
+CREATE TABLE communication_logs(communication_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(customer_id), channel TEXT, sender TEXT REFERENCES approved_senders(sender), purpose TEXT, business_reference TEXT, message_text TEXT, sent_at TEXT, domain TEXT REFERENCES approved_domains(domain), delivery_status TEXT);
+CREATE TABLE cards(card_id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES bank_accounts(account_id), card_number_masked TEXT, card_type TEXT, status TEXT CHECK(status IN ('ACTIVE','BLOCKED')));
+INSERT INTO customers(customer_id,name) VALUES ('C0001','Demo One'),('C0002','Demo Two');
+INSERT INTO bank_accounts(account_id,customer_id,status,opening_balance,current_balance) VALUES ('A0001','C0001','ACTIVE',1000,900),('A0002','C0002','ACTIVE',500,500);
+INSERT INTO transactions VALUES ('TX001','A0001',100,'DEBIT','UPI','POSTED','Demo Store','2026-12-26 10:00:00');

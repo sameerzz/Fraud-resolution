@@ -1,0 +1,46 @@
+{
+  "policies": [
+    {
+      "policy_id": "NB-CARD-01",
+      "name": "Nexus Bank — Card blocking procedure",
+      "file": "card_blocking_procedure.md",
+      "description": "Use for lost cards, exposed card details and requests to block a card."
+    },
+    {
+      "policy_id": "NB-ESC-01",
+      "name": "Nexus Bank — Customer escalation policy",
+      "file": "customer_escalation_policy.md",
+      "description": "Use when evidence conflicts, required records are unavailable or a customer needs human review."
+    },
+    {
+      "policy_id": "NB-FRAUD-01",
+      "name": "Nexus Bank — Fraud reporting procedure",
+      "file": "fraud_reporting_procedure.md",
+      "description": "Use to report suspected fraud, determine complaint priority and check for duplicate tickets."
+    },
+    {
+      "policy_id": "NB-KYC-01",
+      "name": "Nexus Bank — KYC verification policy",
+      "file": "kyc_policy.md",
+      "description": "Use for KYC renewal notices, identity verification links and threats of account suspension."
+    },
+    {
+      "policy_id": "NB-LOAN-01",
+      "name": "Nexus Bank — Loan and EMI verification policy",
+      "file": "loan_verification_policy.md",
+      "description": "Use for loan offers, processing fee requests, overdue EMI claims and payment links."
+    },
+    {
+      "policy_id": "NB-OTP-01",
+      "name": "Nexus Bank — OTP security policy",
+      "file": "otp_security_policy.md",
+      "description": "Use for unexpected OTPs, requests to share a code or codes already disclosed."
+    },
+    {
+      "policy_id": "NB-TXN-01",
+      "name": "Nexus Bank — Unauthorized transaction policy",
+      "file": "unauthorized_transaction_policy.md",
+      "description": "Use for unrecognized debits, disputed transactions, payment status and refund questions."
+    }
+  ]
+}
