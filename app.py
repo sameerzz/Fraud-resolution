@@ -9,16 +9,15 @@ from zoneinfo import ZoneInfo
 from datetime import datetime
 from langchain_core.messages import HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableLambda
-
+from sessions import get_customer_id
 
 
 
 
 
 ## Step 1: Map session_id to customer_id
-sessions = {"S001": "C0001", "S002": "C0002"}
 session_id = "S001"
-customer_id = sessions[session_id]
+customer_id = get_customer_id(session_id)
 
 
 ## Step 2: Load the DB and the tools
