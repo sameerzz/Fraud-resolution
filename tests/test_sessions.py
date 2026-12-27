@@ -2,14 +2,14 @@
 
 import pytest
 
-from sessions import get_customer_id
+from sessions import create_session, get_customer_id
 
 def test_valid_session():
-    assert get_customer_id("S001") == "C0001"
+    assert get_customer_id(create_session("C0001")) == "C0001"
 
 
 def test_another_customer():
-    assert get_customer_id("S002") == "C0002"
+    assert get_customer_id(create_session("C0002")) == "C0002"
 
 
 def test_invalid_session():

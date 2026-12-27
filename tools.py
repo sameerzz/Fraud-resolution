@@ -15,18 +15,12 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
-from uuid import uuid4
 
 from langchain_core.tools import tool
 
 from database import Database
 
 KB = Path(__file__).parent / "knowledge_base"
-
-
-# Demo session store. Replace these lookups with Redis in production.
-session_to_token = {"S001": "T001", "S002": "T002"}
-token_to_customer = {"T001": "C0001", "T002": "C0002"}
 
 
 def policies():
@@ -125,24 +119,6 @@ def build_tools(db: Database, customer_id):
         """Look up a complaint by ID or list the customer's 10 latest complaints."""
         return db.get_fraud_ticket_status(customer_id, ticket_id)
 
-    @tool
-    def raise_fraud_ticket(issue_type: str, reference: str,
-                           priority: Literal["HIGH", "MEDIUM"]) -> dict:
-        """Request confirmation to file a complaint after reading NB-FRAUD-01.
-        Use a stable incident reference (transaction ID or sender and date), never secrets.
-        Use uppercase issue types such as UNAUTHORIZED_TRANSACTION or PHISHING.
-        """
-        issue = issue_type.strip().upper()
-        ref = reference.strip()
-        if not issue or not ref:
-            return {"error": "Provide an issue type and incident reference."}
-        prompt = f"Open {priority} {issue} ticket for {ref}? Type yes to confirm: "
-        if input(prompt).strip().lower() != "yes":
-            return {"result": "Cancelled"}
-        today = date.today().isoformat()
-        ticket_id = "FT" + uuid4().hex[:12]
-        return db.create_fraud_ticket(ticket_id, customer_id, issue, priority, today, ref)
-
     return [list_policies, read_policy, get_kyc_status, search_communications,
             verify_domain, search_fraud_reports, get_transactions, get_emi_status,
-            get_card_status, get_reward_points, get_fraud_ticket_status, raise_fraud_ticket]
+            get_card_status, get_reward_points, get_fraud_ticket_status]

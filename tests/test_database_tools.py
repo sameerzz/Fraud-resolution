@@ -11,7 +11,10 @@ from tools import build_tools
 def tools_for():
     with closing(Database(":memory:")) as db:
         db.connection.executescript(Path(__file__).parents[1].joinpath("demo.sql").read_text())
-        yield lambda customer: {t.name: t for t in build_tools(db, customer)}
+        def tools_for_customer(customer):
+            return {t.name: t for t in build_tools(db, customer)}
+
+        yield tools_for_customer
 
 
 def test_customer_queries(tools_for):
@@ -26,15 +29,7 @@ def test_customer_queries(tools_for):
         assert tools[name].invoke({}) == []
 
 
-def test_ticket_creation(tools_for, monkeypatch):
+def test_complaints_are_read_only(tools_for):
     tools = tools_for("C0001")
-    args = {"issue_type": "PHISHING", "reference": "TX001", "priority": "HIGH"}
-    replies = iter(["no", "yes", "yes"])
-    monkeypatch.setattr("builtins.input", lambda _: next(replies))
-    create = tools["raise_fraud_ticket"].invoke
-    assert create(args) == {"result": "Cancelled"}
-    ticket = create(args)
-    assert ticket["created"]
-    assert create(args) == {**ticket, "created": False}
-    assert len(tools["get_fraud_ticket_status"].invoke({})) == 1
-    assert tools_for("C0002")["get_fraud_ticket_status"].invoke({}) == []
+    assert "raise_fraud_ticket" not in tools
+    assert tools["get_fraud_ticket_status"].invoke({}) == []

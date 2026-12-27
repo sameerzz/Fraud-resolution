@@ -1,9 +1,13 @@
-# sessions.py
+from secrets import token_urlsafe
 
-sessions = {
-    "S001": "C0001",
-    "S002": "C0002"
-}
+
+sessions = {}
+
+
+def create_session(customer_id):
+    session_id = token_urlsafe(32)
+    sessions[session_id] = customer_id
+    return session_id
 
 
 def get_customer_id(session_id):

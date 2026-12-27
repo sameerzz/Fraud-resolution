@@ -31,6 +31,13 @@ class Database:
     def close(self):
         self.connection.close()
 
+    def customer_exists(self, customer_id):
+        customer = self.fetch_one(
+            "SELECT customer_id FROM customers WHERE customer_id = ?",
+            (customer_id,),
+        )
+        return customer is not None
+
     def get_kyc_status(self, customer_id):
         return self.fetch_all(
             """
@@ -120,24 +127,3 @@ class Database:
         return self.fetch_one(
             "SELECT status FROM approved_domains WHERE domain = ?", (host,)
         )
-
-    def create_fraud_ticket(self, ticket_id, customer_id, issue, priority, today, ref):
-        # Lock before checking so concurrent requests cannot create duplicates.
-        with self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
-            existing = self.fetch_one(
-                """SELECT ticket_id, status FROM fraud_tickets
-                   WHERE customer_id = ? AND issue_type = ?
-                   AND notes = ? COLLATE NOCASE LIMIT 1""",
-                (customer_id, issue, ref),
-            )
-            if existing:
-                return {"created": False, **existing}
-            self.connection.execute(
-                """INSERT INTO fraud_tickets
-                   (ticket_id, customer_id, issue_type, status, priority,
-                    created_on, updated_on, notes)
-                   VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?)""",
-                (ticket_id, customer_id, issue, priority, today, today, ref),
-            )
-        return {"created": True, "ticket_id": ticket_id, "status": "OPEN"}
